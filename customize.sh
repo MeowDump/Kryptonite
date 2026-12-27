@@ -1,57 +1,44 @@
 #!/system/bin/sh
+SKIPUNZIP=0
 
-# Paths
-MODDIR=${0%/*}
-LOG="/sdcard/installation.log"
-UPDATE="/data/adb/modules_update/Kryptonite"
-SRC="$UPDATE/module.prop"
-DEST="/data/adb/modules/Kryptonite/module.prop"
-mkdir -p "$MODPATH/logs"
+CONFIG="/data/adb/kryptonite"
+LOG="$CONFIG/install.log"
+SRC="$MODPATH/module.prop"
+LIVE="/data/adb/modules/Kryptonite"
+mkdir -p "$CONFIG"
+: > "$LOG"
 
-# Load module details
-MODNAME=$(grep_prop name $TMPDIR/module.prop)
-MODVER=$(grep_prop version $TMPDIR/module.prop)
-AUTHOR=$(grep_prop author $TMPDIR/module.prop)
+MODNAME=$(grep_prop name "$TMPDIR/module.prop")
+MODVER=$(grep_prop version "$TMPDIR/module.prop")
+AUTHOR=$(grep_prop author "$TMPDIR/module.prop")
 TIME=$(date "+%d, %b - %H:%M %Z")
 
-# Gather system info
 BRAND=$(getprop ro.product.brand)
 MODEL=$(getprop ro.product.model)
 DEVICE=$(getprop ro.product.device)
-ANDROID=$(getprop ro.system.build.version.release)
-SDK=$(getprop ro.system.build.version.sdk)
+ANDROID=$(getprop ro.build.version.release)
+SDK=$(getprop ro.build.version.sdk)
 ARCH=$(getprop ro.product.cpu.abi)
-BUILD_DATE=$(getprop ro.system.build.date)
-ROM_TYPE=$(getprop ro.system.build.type)
-SE=$(getenforce)
+BUILD_DATE=$(getprop ro.build.date)
+ROM_TYPE=$(getprop ro.build.type)
+ONEUI=$(getprop ro.build.version.oneui)
+SE=$(getenforce 2>/dev/null)
 KERNEL=$(uname -r)
 
-# Logger
 debug() {
-    echo "$1" | tee -a "$LOG"
+    ui_print "$1"
+    echo "$1" >> "$LOG"
 }
 
-prepare_directories() {
-    debug " ✦ Preparing Required Directories  "
-    [ ! -d "/data/adb/modules/Kryptonite" ] && mkdir -p "/data/adb/modules/Kryptonite"
-    [ ! -f "$SRC" ] && return 1
-}
-
-# Handle module prop file
-handle_module_props() {
-    debug " ✦ Handling Module Properties  "
-    touch "/data/adb/modules/Kryptonite/update"
-    cp "$SRC" "$DEST"
-}
-
-# Meow Redirect
 release_source() {
-    [ -f "/data/adb/Box-Brain/v28" ] && return 0
     debug " ✦ Redirecting to release source..."
-    nohup am start -a android.intent.action.VIEW -d https://t.me/MeowPanel >/dev/null 2>&1 &
+    sleep 1
+    nohup am start -a android.intent.action.VIEW -d https://t.me/MeowDump >/dev/null 2>&1 &
 }
 
-# Header
+chmod +x "$MODPATH/hello.sh"
+sh "$MODPATH/hello.sh"
+
 debug " "
 debug "┌──── Module Info ────────────────────┐"
 debug "│ $MODNAME "
@@ -61,29 +48,30 @@ debug "│ Started at: $TIME"
 debug "└────────────────────────────────────┘"
 debug " "
 
-# Root check
+[ "$BOOTMODE" = "true" ] || abort "Please install from Magisk, KernelSU or APatch (recovery is not supported)"
+
 debug "┌── Root Info ────────────────────────┐"
-if [ "$BOOTMODE" ] && [ "$KSU" ]; then
-  debug "│ Provider       : KernelSU"
-  debug "│ Kernel Version : $KSU_KERNEL_VER_CODE"
-  debug "│ KSU Version    : $KSU_VER_CODE"
-  [ "$(which magisk)" ] && {
-    debug "│ ⚠ Multiple root systems detected!"
-    debug "└───────────────────────────────────┘"
-    abort   "Please use only KernelSU or Magisk."
-  }
-elif [ "$BOOTMODE" ] && [ "$MAGISK_VER_CODE" ]; then
-  debug "│ Provider        : Magisk"
-  debug "│ Magisk Version  : $MAGISK_VER_CODE"
+if [ -n "$APATCH" ]; then
+    debug "│ Provider       : APatch"
+    debug "│ APatch Version : $APATCH_VER_CODE"
+elif [ -n "$KSU" ]; then
+    debug "│ Provider       : KernelSU"
+    debug "│ Kernel Version : $KSU_KERNEL_VER_CODE"
+    debug "│ KSU Version    : $KSU_VER_CODE"
+elif [ -n "$MAGISK_VER_CODE" ]; then
+    debug "│ Provider        : Magisk"
+    debug "│ Magisk Version  : $MAGISK_VER_CODE"
 else
-  debug "│ Root      : Unknown / Unsupported"
-  debug "└───────────────────────────────────┘"
-  abort "Please install via Magisk or KernelSU (no recovery support)"
+    debug "│ Provider       : Unknown"
+fi
+if [ -n "$KSU$APATCH" ] && [ -d /data/adb/magisk ]; then
+    debug "│ ⚠ Magisk files found next to KernelSU/APatch."
+    debug "│   Kryptonite works, but mixing root"
+    debug "│   managers can cause other problems."
 fi
 debug "└───────────────────────────────────┘"
 debug " "
 
-# Device block
 debug "┌── Device Info ─────────────────────┐"
 debug "│ Brand      : $BRAND"
 debug "│ Model      : $MODEL"
@@ -91,10 +79,10 @@ debug "│ Device     : $DEVICE"
 debug "│ Arch       : $ARCH"
 debug "│ Android    : $ANDROID (SDK $SDK)"
 debug "│ Kernel     : $KERNEL"
+[ -n "$ONEUI" ] && debug "│ One UI     : $ONEUI"
 debug "└───────────────────────────────────┘"
 debug " "
 
-# ROM block
 debug "┌── ROM Info ────────────────────────┐"
 debug "│ ROM Type   : $ROM_TYPE"
 debug "│ Build Date : $BUILD_DATE"
@@ -102,38 +90,38 @@ debug "│ SELinux    : $SE"
 debug "└───────────────────────────────────┘"
 debug " "
 
-# Create config files
-debug " ✦ Building configuration file..."
-CONFIG="/data/adb/display"
-mkdir -p "$CONFIG"
-touch "CONFIG/customize.txt"
-cat > "$CONFIG/customize.txt" << EOF
-saturation=1.5
-contrast=0.7
-reset=false
-EOF
+if [ -n "$ONEUI" ]; then
+    debug " ✦ Samsung One UI detected: safe mode on."
+    debug "   Saturation and Samsung screen modes are used;"
+    debug "   matrix and colour-mode calls stay off unless"
+    debug "   you unlock them in the WebUI."
+fi
 
-# Permissions
+if [ -f "$CONFIG/customize.txt" ]; then
+    debug " ✦ Keeping your saved colours"
+elif [ -n "$ONEUI$(getprop ro.build.version.sem)" ]; then
+    debug " ✦ One UI: building a safe default configuration"
+elif [ -f "$MODPATH/customize.txt" ]; then
+    debug " ✦ Creating default configuration"
+    cp -f "$MODPATH/customize.txt" "$CONFIG/customize.txt"
+fi
+MODDIR="$MODPATH" sh "$MODPATH/kryptonite.sh" migrate
+
 debug " ✦ Setting permissions..."
 set_perm_recursive "$MODPATH" 0 0 0755 0644
-[ -f "$MODPATH/system/bin/daemon" ] && set_perm "$MODPATH/system/bin/daemon" 0 0 0755
+for f in kryptonite.sh service.sh action.sh uninstall.sh; do
+    [ -f "$MODPATH/$f" ] && set_perm "$MODPATH/$f" 0 0 0755
+done
 
-prepare_directories
-handle_module_props
-debug " ✦ After reboot, Open webui to adjust colours"
-echo " "
-echo " "
-echo " ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣠⣄⣠⣄⠀"
-echo " ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠙⢿⣿⠏⠀"
-echo " ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣀⣀⣀⣀⡀⠀⠀⠀⠀⠀⠀⠈⠀⠀⠀"
-echo " ⠀⠀⠀⠀⣀⡤⣤⠶⠛⠉⠉⠀⠀⠉⠉⠛⠲⣤⣤⣄⠀⠀⠀⠀⠀"
-echo " ⠀⠀⠀⡼⠃⠈⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠈⠁⠈⢧⠀⠀⠀⠀"
-echo " ⠀⠀⡼⢁⡆⠀⢀⡀⠀⠀⠀⠀⠀⠀⠀⠀⢀⡄⠀⢰⡈⢧⠀⠀⠀"
-echo " ⢀⡞⠁⣸⠁⠀⢠⠬⠓⠀⣀⠀⠀⢀⠀⠛⠥⣄⠀⠀⡇⠈⢳⡀⠀"
-echo " ⡞⠀⠀⠹⣆⢰⣒⠆⠀⠀⠓⠊⠙⠚⠁⠀⠸⠭⠇⣰⠇⠀⠀⢻⠀"
-echo " ⣇⠀⠀⠀⠈⣹⠶⠦⠤⠤⣤⣤⣤⡤⠤⠤⠴⠶⣏⠁⠀⠀⠀⣸⠁"
-echo " ⠈⠓⠲⠖⠚⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠈⠓⠲⠶⠚⠁⠀"
-echo " "
-echo " "
+if [ -d "$LIVE" ] && [ -f "$SRC" ]; then
+    debug " ✦ Handling Module Properties  "
+    cp -f "$SRC" "$LIVE/module.prop"
+    touch "$LIVE/update"
+fi
+
+debug " ✦ After reboot, open the WebUI"
+debug "    to adjust colours 🎨"
 release_source
-exit 0
+
+# Remove old config dir if exists 
+[ ! -d "/data/adb/display" ] || rm -rf "/data/adb/display"
