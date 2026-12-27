@@ -1,0 +1,15 @@
+version=2
+saturation=1.50
+max_saturation=0
+matrix=1
+contrast=1.06
+brightness=0.00
+red=1.00
+green=1.00
+blue=1.00
+color_mode=-1
+samsung_mode=-1
+boot_apply=1
+boot_delay=0
+oneui_unlock=0
+debug=1
